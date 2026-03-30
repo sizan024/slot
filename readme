@@ -1,0 +1,6 @@
+go to .env file inside backend folder 
+copy the create db and create table, then paste into mysql workbench or xammp sql 
+in terminal go to backend then run "npm i"
+after installing run "npm run dev"
+
+go to frontend index.html right click and open with live server 

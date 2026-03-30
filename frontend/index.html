@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Driver Timeline</title>
+
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        background: #f5f6f8;
+        padding: 20px;
+      }
+
+      h2 {
+        margin-bottom: 10px;
+      }
+
+      .top-bar {
+        margin-bottom: 15px;
+        display: flex;
+        gap: 10px;
+        align-items: center;
+      }
+
+      input,
+      button {
+        padding: 8px 12px;
+        border-radius: 5px;
+        border: 1px solid #ccc;
+      }
+
+      button {
+        background: #28a745;
+        color: white;
+        cursor: pointer;
+        border: none;
+      }
+
+      button:hover {
+        background: #218838;
+      }
+
+      .timeline-container {
+        background: #fff;
+        padding: 20px;
+        border-radius: 10px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+      }
+
+      .hours {
+        display: grid;
+        grid-template-columns: repeat(24, 1fr);
+        font-size: 12px;
+        margin-bottom: 5px;
+      }
+
+      .hours div {
+        text-align: center;
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(96, 1fr);
+        gap: 2px;
+        user-select: none;
+      }
+
+      .cell {
+        height: 30px;
+        background: #6cc24a;
+        cursor: pointer;
+        border-radius: 2px;
+      }
+
+      .cell.work {
+        background: #4a90e2;
+      }
+
+      .summary {
+        margin-top: 15px;
+        font-weight: bold;
+      }
+    </style>
+  </head>
+
+  <body>
+    <h2>Driver Log Timeline</h2>
+
+    <div class="top-bar">
+      <label>Driver ID:</label>
+      <input type="text" id="driverId" value="D1" />
+
+      <label>Select Date:</label>
+      <input type="date" id="datePicker" />
+
+      <button onclick="loadTimeline()">Get</button>
+      <button onclick="saveTimeline()">Save</button>
+    </div>
+
+    <div class="timeline-container">
+      <div class="hours" id="hours"></div>
+      <div class="grid" id="grid"></div>
+
+      <div class="summary">
+        Work: <span id="workTime">0</span> hrs | Rest:
+        <span id="restTime">24</span> hrs
+      </div>
+    </div>
+
+    <script>
+      const grid = document.getElementById("grid");
+      const hours = document.getElementById("hours");
+
+      let cells = [];
+      let isDragging = false;
+      let dragMode = "work";
+
+      // Default date = today
+      const today = new Date().toISOString().split("T")[0];
+      document.getElementById("datePicker").value = today;
+
+      // Create hours
+      for (let i = 0; i < 24; i++) {
+        const h = document.createElement("div");
+        h.innerText = i.toString().padStart(2, "0");
+        hours.appendChild(h);
+      }
+
+      // Create 96 cells
+      for (let i = 0; i < 96; i++) {
+        const cell = document.createElement("div");
+        cell.classList.add("cell");
+
+        cell.addEventListener("mousedown", () => {
+          isDragging = true;
+          dragMode = cell.classList.contains("work") ? "rest" : "work";
+          toggleCell(cell, dragMode);
+        });
+
+        cell.addEventListener("mouseover", () => {
+          if (isDragging) toggleCell(cell, dragMode);
+        });
+
+        grid.appendChild(cell);
+        cells.push(cell);
+      }
+
+      document.addEventListener("mouseup", () => {
+        isDragging = false;
+      });
+
+      function toggleCell(cell, mode) {
+        if (mode === "work") {
+          cell.classList.add("work");
+        } else {
+          cell.classList.remove("work");
+        }
+        updateSummary();
+      }
+
+      function updateSummary() {
+        let workCount = cells.filter((c) =>
+          c.classList.contains("work"),
+        ).length;
+        let workHours = (workCount * 15) / 60;
+        let restHours = 24 - workHours;
+
+        document.getElementById("workTime").innerText = workHours.toFixed(2);
+        document.getElementById("restTime").innerText = restHours.toFixed(2);
+      }
+
+      function indexToTime(index, date) {
+        const minutes = index * 15;
+        const hrs = Math.floor(minutes / 60)
+          .toString()
+          .padStart(2, "0");
+        const mins = (minutes % 60).toString().padStart(2, "0");
+
+        return `${date}T${hrs}:${mins}:00`;
+      }
+
+      // SAVE
+      async function saveTimeline() {
+        const driverId = document.getElementById("driverId").value;
+        const date = document.getElementById("datePicker").value;
+
+        let events = [];
+        let prevState = "Rest";
+
+        for (let i = 0; i < cells.length; i++) {
+          let currentState = cells[i].classList.contains("work")
+            ? "Work"
+            : "Rest";
+
+          if (i === 0 && currentState !== "Rest") {
+            events.push({
+              startTime: indexToTime(i, date),
+              eventType: currentState,
+            });
+          }
+
+          if (currentState !== prevState) {
+            events.push({
+              startTime: indexToTime(i, date),
+              eventType: currentState,
+            });
+          }
+
+          prevState = currentState;
+        }
+
+        try {
+          const res = await fetch("http://localhost:5000/api/timeline", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              driverId,
+              date,
+              events,
+            }),
+          });
+
+          const data = await res.json();
+          console.log("Saved:", data);
+          alert("Saved successfully!");
+        } catch (err) {
+          console.error(err);
+          alert("Error saving");
+        }
+      }
+
+      // LOAD (FIXED)
+      async function loadTimeline() {
+        const driverId = document.getElementById("driverId").value;
+        const date = document.getElementById("datePicker").value;
+
+        try {
+          const res = await fetch(
+            `http://localhost:5000/api/timeline?driverId=${driverId}&date=${date}`,
+          );
+
+          const events = await res.json();
+          console.log("Loaded events:", events);
+
+          // Reset grid
+          cells.forEach((cell) => cell.classList.remove("work"));
+
+          let currentState = "Rest";
+          let eventIndex = 0;
+
+          for (let i = 0; i < cells.length; i++) {
+            const currentTime = new Date(indexToTime(i, date)).getTime();
+
+            if (
+              eventIndex < events.length &&
+              new Date(events[eventIndex].startTime).getTime() === currentTime
+            ) {
+              currentState = events[eventIndex].eventType;
+              eventIndex++;
+            }
+
+            if (currentState === "Work") {
+              cells[i].classList.add("work");
+            }
+          }
+
+          updateSummary();
+        } catch (err) {
+          console.error("Error loading timeline:", err);
+          alert("Error loading data");
+        }
+      }
+
+      // Auto load
+      loadTimeline();
+    </script>
+  </body>
+</html>
