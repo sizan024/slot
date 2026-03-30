@@ -1,8 +1,7 @@
-// server.js
-require("dotenv").config(); // Must be first
-
+require("dotenv").config();
 const express = require("express");
 const cors = require("cors");
+
 const timelineRoutes = require("./routes/timeline");
 
 const app = express();
